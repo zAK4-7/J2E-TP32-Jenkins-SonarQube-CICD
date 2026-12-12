@@ -1,0 +1,108 @@
+# CI/CD pipeline for the four microservices:
+# clone -> parallel (build + SonarQube analysis) -> Docker Compose deployment.
+pipeline {
+    agent any
+
+    tools {
+        maven 'maven'
+    }
+
+    environment {
+        SONAR_HOST = 'http://host.docker.internal:9999'
+    }
+
+    stages {
+
+        stage('Cloner le dépôt') {
+            steps {
+                echo 'Cloning the GitHub repository...'
+                git branch: 'main', url: 'https://github.com/zAK4-7/J2E-TP32-Jenkins-SonarQube-CICD.git'
+            }
+        }
+
+        stage('Build and SonarQube Analysis') {
+            parallel {
+
+                stage('Car Service') {
+                    stages {
+                        stage('Build Car Service') {
+                            steps {
+                                dir('car') {
+                                    echo 'Compiling the Car service...'
+                                    bat 'mvn clean install -B'
+                                }
+                            }
+                        }
+                        stage('SonarQube Analysis Car Service') {
+                            steps {
+                                dir('car') {
+                                    withSonarQubeEnv('SonarQube-Car') {
+                                        bat 'mvn sonar:sonar -B -Dsonar.projectKey=car -Dsonar.projectName=car -Dsonar.host.url=%SONAR_HOST%'
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                stage('Client Service') {
+                    stages {
+                        stage('Build Client Service') {
+                            steps {
+                                dir('client') {
+                                    echo 'Compiling the Client service...'
+                                    bat 'mvn clean install -B'
+                                }
+                            }
+                        }
+                        stage('SonarQube Analysis Client Service') {
+                            steps {
+                                dir('client') {
+                                    withSonarQubeEnv('SonarQube-Client') {
+                                        bat 'mvn sonar:sonar -B -Dsonar.projectKey=client -Dsonar.projectName=client -Dsonar.host.url=%SONAR_HOST%'
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                stage('Gateway Service') {
+                    steps {
+                        dir('gateway') {
+                            echo 'Compiling the Gateway...'
+                            bat 'mvn clean install -B'
+                        }
+                    }
+                }
+
+                stage('Eureka Server') {
+                    steps {
+                        dir('server_eureka') {
+                            echo 'Compiling the Eureka server...'
+                            bat 'mvn clean install -B'
+                        }
+                    }
+                }
+            }
+        }
+
+        stage('Docker Compose') {
+            steps {
+                dir('deploy') {
+                    echo 'Building images and starting the containers...'
+                    bat 'docker compose up -d --build'
+                    bat 'timeout /t 25 /nobreak >nul'
+                    bat 'docker compose ps'
+                }
+            }
+        }
+    }
+
+    post {
+        always {
+            bat 'docker compose -f deploy/docker-compose.yml ps'
+            junit allowEmptyResults: true, testResults: '**/target/surefire-reports/*.xml'
+        }
+    }
+}

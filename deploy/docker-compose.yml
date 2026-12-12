@@ -1,0 +1,44 @@
+# Deployment of the four microservices. Images are produced by the Maven builds
+# and copied into the build context by the Jenkins pipeline.
+services:
+  server_eureka:
+    image: zaka47/server_eureka:latest
+    build: ../server_eureka
+    container_name: server_eureka
+    ports:
+      - "8761:8761"
+
+  car:
+    image: zaka47/car:latest
+    build: ../car
+    container_name: car
+    ports:
+      - "8082:8082"
+    environment:
+      - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://server_eureka:8761/eureka/
+    depends_on:
+      - server_eureka
+
+  client:
+    image: zaka47/client:latest
+    build: ../client
+    container_name: client
+    ports:
+      - "8083:8083"
+    environment:
+      - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://server_eureka:8761/eureka/
+    depends_on:
+      - server_eureka
+
+  gateway:
+    image: zaka47/gateway:latest
+    build: ../gateway
+    container_name: gateway
+    ports:
+      - "8888:8888"
+    environment:
+      - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://server_eureka:8761/eureka/
+    depends_on:
+      - server_eureka
+      - car
+      - client
