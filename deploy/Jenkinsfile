@@ -92,8 +92,9 @@ pipeline {
             steps {
                 dir('deploy') {
                     echo 'Building images and starting the containers...'
-                    sh 'docker compose up -d --build'
-                    sh 'sleep 30'
+                    sh 'docker compose down --remove-orphans || true'
+                    sh 'docker compose up -d --build --remove-orphans'
+                    sh 'sleep 40'
                     sh 'docker compose ps'
                 }
             }
