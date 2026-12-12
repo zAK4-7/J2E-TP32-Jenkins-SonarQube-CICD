@@ -1,5 +1,5 @@
-# CI/CD pipeline for the four microservices:
-# clone -> parallel (build + SonarQube analysis) -> Docker Compose deployment.
+// CI/CD pipeline for the four microservices:
+// clone -> parallel (build + SonarQube analysis) -> Docker Compose deployment.
 pipeline {
     agent any
 
@@ -9,13 +9,14 @@ pipeline {
 
     environment {
         SONAR_HOST = 'http://host.docker.internal:9999'
+        SCANNER = '/opt/sonar-scanner/bin/sonar-scanner'
     }
 
     stages {
 
-        stage('Cloner le dépôt') {
+        stage('Cloner le depot') {
             steps {
-                echo 'Cloning the GitHub repository...'
+                echo 'Fetching the GitHub repository...'
                 git branch: 'main', url: 'https://github.com/zAK4-7/J2E-TP32-Jenkins-SonarQube-CICD.git'
             }
         }
@@ -29,15 +30,15 @@ pipeline {
                             steps {
                                 dir('car') {
                                     echo 'Compiling the Car service...'
-                                    bat 'mvn clean install -B'
+                                    sh 'mvn clean install -B'
                                 }
                             }
                         }
                         stage('SonarQube Analysis Car Service') {
                             steps {
                                 dir('car') {
-                                    withSonarQubeEnv('SonarQube-Car') {
-                                        bat 'mvn sonar:sonar -B -Dsonar.projectKey=car -Dsonar.projectName=car -Dsonar.host.url=%SONAR_HOST%'
+                                    withCredentials([string(credentialsId: 'sonar-car-token', variable: 'SONAR_TOKEN')]) {
+                                        sh '${SCANNER} -Dsonar.host.url=${SONAR_HOST} -Dsonar.token=${SONAR_TOKEN} -Dsonar.projectKey=car -Dsonar.projectName=car -Dsonar.sources=src/main/java -Dsonar.java.binaries=target/classes'
                                     }
                                 }
                             }
@@ -51,15 +52,15 @@ pipeline {
                             steps {
                                 dir('client') {
                                     echo 'Compiling the Client service...'
-                                    bat 'mvn clean install -B'
+                                    sh 'mvn clean install -B'
                                 }
                             }
                         }
                         stage('SonarQube Analysis Client Service') {
                             steps {
                                 dir('client') {
-                                    withSonarQubeEnv('SonarQube-Client') {
-                                        bat 'mvn sonar:sonar -B -Dsonar.projectKey=client -Dsonar.projectName=client -Dsonar.host.url=%SONAR_HOST%'
+                                    withCredentials([string(credentialsId: 'sonar-client-token', variable: 'SONAR_TOKEN')]) {
+                                        sh '${SCANNER} -Dsonar.host.url=${SONAR_HOST} -Dsonar.token=${SONAR_TOKEN} -Dsonar.projectKey=client -Dsonar.projectName=client -Dsonar.sources=src/main/java -Dsonar.java.binaries=target/classes'
                                     }
                                 }
                             }
@@ -71,7 +72,7 @@ pipeline {
                     steps {
                         dir('gateway') {
                             echo 'Compiling the Gateway...'
-                            bat 'mvn clean install -B'
+                            sh 'mvn clean install -B'
                         }
                     }
                 }
@@ -80,7 +81,7 @@ pipeline {
                     steps {
                         dir('server_eureka') {
                             echo 'Compiling the Eureka server...'
-                            bat 'mvn clean install -B'
+                            sh 'mvn clean install -B'
                         }
                     }
                 }
@@ -91,9 +92,9 @@ pipeline {
             steps {
                 dir('deploy') {
                     echo 'Building images and starting the containers...'
-                    bat 'docker compose up -d --build'
-                    bat 'timeout /t 25 /nobreak >nul'
-                    bat 'docker compose ps'
+                    sh 'docker compose up -d --build'
+                    sh 'sleep 30'
+                    sh 'docker compose ps'
                 }
             }
         }
@@ -101,7 +102,6 @@ pipeline {
 
     post {
         always {
-            bat 'docker compose -f deploy/docker-compose.yml ps'
             junit allowEmptyResults: true, testResults: '**/target/surefire-reports/*.xml'
         }
     }
